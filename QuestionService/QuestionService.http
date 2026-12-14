@@ -1,4 +1,4 @@
-@QuestionService_HostAddress = http://localhost:5125
+@QuestionService_HostAddress = http://localhost:7001
 
 GET {{QuestionService_HostAddress}}/weatherforecast/
 Accept: application/json
