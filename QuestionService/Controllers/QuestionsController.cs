@@ -10,7 +10,7 @@ namespace QuestionService.Controllers
 {
     [ApiController]
     [Route("[controller]")]
-    public class QuestionsController(QuestionDbContext db):ControllerBase
+    public class QuestionsController(QuestionDbContext db) : ControllerBase
     {
         [Authorize]
         [HttpPost]
@@ -19,13 +19,13 @@ namespace QuestionService.Controllers
             // Check if all given tags exist in the database
             var validTags = await db.Tags.Where(t => dto.Tags.Contains(t.Slug)).ToListAsync();
             var missing = dto.Tags.Except(validTags.Select(vt => vt.Slug).ToList()).ToList();
-            if (missing.Count != 0) 
-                return BadRequest($"Invalid tags: {string.Join(", ",missing)}");
+            if (missing.Count != 0)
+                return BadRequest($"Invalid tags: {string.Join(", ", missing)}");
 
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             var userName = User.FindFirstValue("name");
 
-            if(userId is null || userName is null) return BadRequest("User information is missing.");
+            if (userId is null || userName is null) return BadRequest("User information is missing.");
 
             var question = new Question
             {
@@ -40,6 +40,73 @@ namespace QuestionService.Controllers
             await db.SaveChangesAsync();
 
             return Created($"questions/{question.Id}", question);
+        }
+
+        [HttpGet]
+        public async Task<ActionResult<List<Question>>> GetQuestions(string? tag)
+        {
+            var query = db.Questions.AsQueryable();
+
+            if (!string.IsNullOrEmpty(tag))
+            {
+                query = query.Where(q => q.TagSlugs.Contains(tag));
+            }
+
+            return await query.OrderByDescending(q => q.CreatedAt).ToListAsync();
+        }
+
+        [HttpGet("{id}")]
+        public async Task<ActionResult<Question>> GetQuestio(string id)
+        {
+            var question = await db.Questions.FindAsync(id);
+
+            if (question is null) return NotFound();
+
+            await db.Questions.Where(q => q.Id == id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(q => q.ViewCount, q => q.ViewCount + 1));
+
+            return question;
+        }
+
+        [Authorize]
+        [HttpPut("{id}")]
+        public async Task<ActionResult> UpdateQuestion(string id, CreateQuestionDto dto)
+        {
+            var question = await db.Questions.FindAsync(id);
+            if (question is null) return NotFound();
+
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (userId != question.AskerId) return Forbid();
+
+            // Check if all given tags exist in the database
+            var validTags = await db.Tags.Where(t => dto.Tags.Contains(t.Slug)).ToListAsync();
+            var missing = dto.Tags.Except(validTags.Select(vt => vt.Slug).ToList()).ToList();
+            if (missing.Count != 0)
+                return BadRequest($"Invalid tags: {string.Join(", ", missing)}");
+
+            question.Title = dto.Title;
+            question.Content = dto.Content;
+            question.TagSlugs = dto.Tags;
+            question.UpdatedAt = DateTime.UtcNow;
+
+            await db.SaveChangesAsync();
+            return NoContent();
+        }
+
+        [Authorize]
+        [HttpDelete("{id}")]
+        public async Task<ActionResult> DeleteQuestion(string id)
+        {
+            var question = await db.Questions.FindAsync(id);
+            if (question is null) return NotFound();
+
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (userId != question.AskerId) return Forbid();
+
+            db.Questions.Remove(question);
+            await db.SaveChangesAsync();
+
+            return NoContent();
         }
     }
 }
