@@ -1,0 +1,45 @@
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using QuestionService.Data;
+using QuestionService.DTOs;
+using QuestionService.Models;
+using System.Security.Claims;
+
+namespace QuestionService.Controllers
+{
+    [ApiController]
+    [Route("[controller]")]
+    public class QuestionsController(QuestionDbContext db):ControllerBase
+    {
+        [Authorize]
+        [HttpPost]
+        public async Task<ActionResult<Question>> CreateQuestion(CreateQuestionDto dto)
+        {
+            // Check if all given tags exist in the database
+            var validTags = await db.Tags.Where(t => dto.Tags.Contains(t.Slug)).ToListAsync();
+            var missing = dto.Tags.Except(validTags.Select(vt => vt.Slug).ToList()).ToList();
+            if (missing.Count != 0) 
+                return BadRequest($"Invalid tags: {string.Join(", ",missing)}");
+
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var userName = User.FindFirstValue("name");
+
+            if(userId is null || userName is null) return BadRequest("User information is missing.");
+
+            var question = new Question
+            {
+                Title = dto.Title,
+                Content = dto.Content,
+                TagSlugs = dto.Tags,
+                AskerId = userId,
+                AskerDisplayName = userName
+            };
+
+            db.Questions.Add(question);
+            await db.SaveChangesAsync();
+
+            return Created($"questions/{question.Id}", question);
+        }
+    }
+}

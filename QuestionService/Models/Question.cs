@@ -14,7 +14,7 @@ namespace QuestionService.Models
         public required string AskerId { get; set; }
         [MaxLength(300)]
         public required string AskerDisplayName { get; set; }
-        public DateTime CreatedAt { get; set; }
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; }
         public int ViewCount { get; set; }
         public List<string> TagSlugs { get; set; } = [];
